@@ -3,6 +3,19 @@ from svg.path import parse_path
 
 
 class TestGeneration(unittest.TestCase):
+    def test_coordinate_precision(self) -> None:
+        path = parse_path("M1000000 0 L1000001 0")
+        self.assertEqual(parse_path(path.d())[1].length(), 1)
+
+        for data in (
+            "M0.123456789 0 H1000001 V1000002",
+            "M0 0 Q1000001 2 3 4 T1000002 6",
+            "M0 0 C1000001 2 3 4 5 6 S7 8 1000002 10",
+            "M0 0 A1000001 1000002 30.12345678 0 1 10 20",
+        ):
+            path = parse_path(data)
+            self.assertEqual(parse_path(path.d()), path)
+
     def test_svg_examples(self) -> None:
         """Examples from the SVG spec"""
         paths = [
