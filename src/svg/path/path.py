@@ -14,6 +14,21 @@ MIN_DEPTH = 5
 ERROR = 1e-12
 
 
+def _format_number(value: float, origin: float = 0.0) -> str:
+    # Keep compact relative offsets when they reconstruct the same coordinate.
+    delta = value - origin
+    compact = f"{delta:G}"
+    if origin + float(compact) == value:
+        return compact
+    return str(delta)
+
+
+def _format_point(point: complex, origin: complex = 0j) -> str:
+    x = _format_number(point.real, origin.real)
+    y = _format_number(point.imag, origin.imag)
+    return f"{x},{y}"
+
+
 def _find_solutions_for_bezier(c2: float, c1: float, c0: float) -> List[float]:
     """Find solutions of c2 * t^2 + c1 * t + c0 = 0 where t in [0, 1]"""
     soln = []
@@ -194,28 +209,24 @@ class Line(Linear):
         return self.start == other.start and self.end == other.end
 
     def _d(self, previous: PathSegment) -> str:
-        x = self.end.real
-        y = self.end.imag
-        if self.relative:
-            x -= previous.end.real
-            y -= previous.end.imag
+        origin = previous.end if self.relative and previous else 0j
 
         # TODO: Add check that `previous` is Line instance.
         # mypy error:
         # Argument 1 to "is_horizontal_from" of "Line" has incompatible type "PathSegment"; expected "Line"
         if self.horizontal and self.is_horizontal_from(previous):  # type: ignore[arg-type]
             cmd = "h" if self.relative else "H"
-            return f"{cmd} {x:G}"
+            return f"{cmd} {_format_number(self.end.real, origin.real)}"
 
         # TODO: Add check that previous is Line instance.
         # mypy error:
         # Argument 1 to "is_vertical_from" of "Line" has incompatible type "PathSegment"; expected "Line"
         if self.vertical and self.is_vertical_from(previous):  # type: ignore[arg-type]
             cmd = "v" if self.relative else "V"
-            return f"{cmd} {y:G}"
+            return f"{cmd} {_format_number(self.end.imag, origin.imag)}"
 
         cmd = "l" if self.relative else "L"
-        return f"{cmd} {x:G},{y:G}"
+        return f"{cmd} {_format_point(self.end, origin)}"
 
     def is_vertical_from(self, previous: Line) -> bool:
         return self.start == previous.end and self.start.real == self.end.real
@@ -270,14 +281,7 @@ class CubicBezier(NonLinear):
         return not self == other
 
     def _d(self, previous: PathSegment) -> str:
-        c1 = self.control1
-        c2 = self.control2
-        end = self.end
-
-        if self.relative and previous:
-            c1 -= previous.end
-            c2 -= previous.end
-            end -= previous.end
+        origin = previous.end if self.relative and previous else 0j
 
         # TODO: Add check that previous is CubicBezier instance.
         # mypy error:
@@ -285,10 +289,13 @@ class CubicBezier(NonLinear):
         # "PathSegment"; expected "CubicBezier"  [arg-type]
         if self.smooth and self.is_smooth_from(previous):  # type: ignore[arg-type]
             cmd = "s" if self.relative else "S"
-            return f"{cmd} {c2.real:G},{c2.imag:G} {end.real:G},{end.imag:G}"
+            return f"{cmd} {_format_point(self.control2, origin)} {_format_point(self.end, origin)}"
 
         cmd = "c" if self.relative else "C"
-        return f"{cmd} {c1.real:G},{c1.imag:G} {c2.real:G},{c2.imag:G} {end.real:G},{end.imag:G}"
+        return (
+            f"{cmd} {_format_point(self.control1, origin)} "
+            f"{_format_point(self.control2, origin)} {_format_point(self.end, origin)}"
+        )
 
     def is_smooth_from(self, previous: CubicBezier) -> bool:
         """Checks if this segment would be a smooth segment following the previous"""
@@ -402,11 +409,7 @@ class QuadraticBezier(NonLinear):
         return not self == other
 
     def _d(self, previous: PathSegment) -> str:
-        control = self.control
-        end = self.end
-        if self.relative and previous:
-            control -= previous.end
-            end -= previous.end
+        origin = previous.end if self.relative and previous else 0j
 
         # TODO: Add check that previous is QuadraticBezier instance.
         # mypy error:
@@ -414,10 +417,10 @@ class QuadraticBezier(NonLinear):
         # "PathSegment"; expected "QuadraticBezier"  [arg-type]
         if self.smooth and self.is_smooth_from(previous):  # type: ignore[arg-type]
             cmd = "t" if self.relative else "T"
-            return f"{cmd} {end.real:G},{end.imag:G}"
+            return f"{cmd} {_format_point(self.end, origin)}"
 
         cmd = "q" if self.relative else "Q"
-        return f"{cmd} {control.real:G},{control.imag:G} {end.real:G},{end.imag:G}"
+        return f"{cmd} {_format_point(self.control, origin)} {_format_point(self.end, origin)}"
 
     def is_smooth_from(self, previous: QuadraticBezier) -> bool:
         """Checks if this segment would be a smooth segment following the previous"""
@@ -563,14 +566,12 @@ class Arc(NonLinear):
         return not self == other
 
     def _d(self, previous: PathSegment) -> str:
-        end = self.end
+        origin = previous.end if self.relative else 0j
         cmd = "a" if self.relative else "A"
-        if self.relative:
-            end -= previous.end
 
         return (
-            f"{cmd} {self.radius.real:G},{self.radius.imag:G} {self.rotation:G} "
-            f"{int(self.arc):d},{int(self.sweep):d} {end.real:G},{end.imag:G}"
+            f"{cmd} {_format_point(self.radius)} {_format_number(self.rotation)} "
+            f"{int(self.arc):d},{int(self.sweep):d} {_format_point(self.end, origin)}"
         )
 
     def _parameterize(self) -> None:
@@ -783,15 +784,9 @@ class Move(PathSegment):
         return not self == other
 
     def _d(self, previous: PathSegment) -> str:
-        cmd = "M"
-        x = self.end.real
-        y = self.end.imag
-        if self.relative:
-            cmd = "m"
-            if previous:
-                x -= previous.end.real
-                y -= previous.end.imag
-        return f"{cmd} {x:G},{y:G}"
+        origin = previous.end if self.relative and previous else 0j
+        cmd = "m" if self.relative else "M"
+        return f"{cmd} {_format_point(self.end, origin)}"
 
     def point(self, pos: float) -> complex:
         return self.start
