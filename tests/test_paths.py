@@ -80,6 +80,23 @@ class PathTest(unittest.TestCase):
         for a, b in zip(lengths, expected):
             self.assertAlmostEqual(a, b)
 
+    def test_remeasure_length_with_different_precision(self) -> None:
+        curve = "M0 0 C0 100 100 100 100 0"
+
+        for error, depth in ((1e-8, 1), (1.0, 7)):
+            with self.subTest(error=error, min_depth=depth):
+                path = parse_path(curve)
+                coarse = path.length(error=1.0, min_depth=1)
+                expected = parse_path(curve).length(error=error, min_depth=depth)
+                self.assertGreater(expected, coarse)
+                self.assertEqual(path.length(error=error, min_depth=depth), expected)
+
+    def test_point_after_coarse_length(self) -> None:
+        curve_and_line = "M0 0 C0 100 100 100 100 0 L200 0"
+        path = parse_path(curve_and_line)
+        path.length(error=1.0, min_depth=1)
+        self.assertEqual(path.point(0.8), parse_path(curve_and_line).point(0.8))
+
     def test_measure_then_mutate_then_measure(self) -> None:
         # Measuring a path caches per-segment fractional distances. Mutating
         # the path (Path is a MutableSequence) must invalidate that cache so a

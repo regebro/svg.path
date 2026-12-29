@@ -849,6 +849,7 @@ class Path(PathType):
     def __init__(self, *segments: PathSegment) -> None:
         self._segments: list[PathSegment] = list(segments)
         self._length: Union[float, None] = None
+        self._length_settings = (ERROR, MIN_DEPTH)
         self._lengths: Union[List[float], None] = None
         # Fractional distance from starting point through the end of each segment.
         self._fractions: List[float] = []
@@ -940,13 +941,14 @@ class Path(PathType):
         return self._lengths
 
     def _calc_lengths(self, error: float = ERROR, min_depth: int = MIN_DEPTH) -> None:
-        if self._length is not None:
+        if self._length is not None and self._length_settings == (error, min_depth):
             return
 
         lengths = [
             each.length(error=error, min_depth=min_depth) for each in self._segments
         ]
         self._length = sum(lengths)
+        self._length_settings = (error, min_depth)
         if self._length == 0:
             self._lengths = lengths
         else:
