@@ -17,6 +17,12 @@ from svg.path import parse_path
 
 class PathTest(unittest.TestCase):
 
+    def test_equal_segments_near_end(self) -> None:
+        path = Path(*(Line(complex(i), complex(i + 1)) for i in range(10)))
+        self.assertAlmostEqual(path.point(1.0 - 2**-53), 10 + 0j)
+        short = Path(*(Line(0j, 0.1 + 0j) for _ in range(10)), Line(7j, 7j))
+        self.assertAlmostEqual(short.point(1.0 - 2**-53), 0.1 + 0j)
+
     def test_path_class(self) -> None:
         path = parse_path("M 0 0 L 50 20 M 100 100 L 300 100 L 200 300 z")
         self.assertTrue(isinstance(path, Path))

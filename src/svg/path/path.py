@@ -955,11 +955,24 @@ class Path(PathType):
         # Reset first: mutating the path only clears self._length, so a stale
         # self._fractions from an earlier calculation would otherwise be
         # appended to here, corrupting the segment lookup in _find_segment().
+        # Divide after accumulating physical lengths. Summing rounded
+        # ratios can move an interior knot to the adjacent segment.
         self._fractions = []
-        fraction = 0.0
-        for each in self._lengths:
-            fraction += each
-            self._fractions.append(fraction)
+        distance = 0.0
+        if not self._length:
+            self._fractions = lengths.copy()
+            return
+        for each in lengths:
+            distance += each
+            self._fractions.append(distance / self._length)
+
+        if self._fractions[-1] != 1.0:
+            # Close the interval at the last nonzero segment. If rounding
+            # overshot one, repair the entire overshooting suffix as well.
+            end = len(lengths) - 1
+            while end and (not lengths[end] or self._fractions[end - 1] > 1.0):
+                end -= 1
+            self._fractions[end:] = [1.0] * (len(lengths) - end)
 
     def _find_segment(
         self, pos: float, error: float = ERROR
